@@ -1,0 +1,36 @@
+--- dlls/kernelbase/file.c.orig
++++ dlls/kernelbase/file.c
+@@ -3806,7 +3806,32 @@
+     switch (class)
+     {
++    case FileAllocationInfo:
++    {
++        WCHAR enabled[2];
++        FILE_STANDARD_INFO standard;
++        const FILE_ALLOCATION_INFO *allocation = info;
++        DWORD last_error = GetLastError();
++
++        /* Opt-in workaround for games which set EOF before requesting allocation.
++         * This does not reserve disk space or change the logical file size. */
++        if (GetEnvironmentVariableW( L"BURNOUT=2",
++                                     enabled, ARRAY_SIZE(enabled) ) == 1 &&
++            enabled[0] == L'1' && info && size >= sizeof(*allocation) &&
++            GetFileInformationByHandleEx( file, FileStandardInfo,
++                                          &standard, sizeof(standard) ) &&
++            !standard.Directory && allocation->AllocationSize.QuadPart >= 0 &&
++            allocation->AllocationSize.QuadPart == standard.EndOfFile.QuadPart)
++        {
++            WARN( "Ignoring allocation request at current EOF.\n" );
++            SetLastError( last_error );
++            return TRUE;
++        }
++
++        FIXME( "%p, %u, %p, %lu\n", file, class, info, size );
++        SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
++        return FALSE;
++    }
+     case FileNameInfo:
+-    case FileAllocationInfo:
+     case FileStreamInfo:
+     case FileIdBothDirectoryInfo:
+     case FileIdBothDirectoryRestartInfo:
